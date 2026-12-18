@@ -6,7 +6,7 @@ on:
     # Both are listed; the "gate" step below lets only the one that is 7 am Pacific run.
     - cron: "0 14 * * 1-5"
     - cron: "0 15 * * 1-5"
-    - cron: "35 20 18 12 *" 
+    - cron: "28 20 18 12 *"      # TEST ONLY - delete this line (and the TEST_CRON check in the gate) after testing
   workflow_dispatch:        # "Run workflow" button for manual tests (skips the 7 am gate)
     inputs:
       extra_args:
@@ -28,9 +28,11 @@ jobs:
     steps:
       - name: Gate to 7 am Pacific
         id: gate
+        env:
+          TEST_CRON: "28 20 18 12 *"   # TEST ONLY - must match the test cron line above
         run: |
           hour=$(TZ=America/Los_Angeles date +%H)
-          if [ "${{ github.event_name }}" = "schedule" ] && [ "$hour" != "07" ]; then
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ github.event.schedule }}" != "$TEST_CRON" ] && [ "$hour" != "07" ]; then
             echo "Pacific hour is $hour, not 07 - skipping this duplicate DST trigger."
             echo "run=false" >> "$GITHUB_OUTPUT"
           else
