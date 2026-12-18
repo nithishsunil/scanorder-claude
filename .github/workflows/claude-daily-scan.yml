@@ -2,10 +2,9 @@ name: Daily scangoo scan
 
 on:
   schedule:
-    # GitHub cron is UTC only. 7:00 am Pacific = 14:00 UTC (PDT) or 15:00 UTC (PST).
-    # Both are listed; the "gate" step below lets only the one that is 7 am Pacific run.
-    - cron: '*/15 * * * *'
-  workflow_dispatch:        # "Run workflow" button for manual tests (skips the 7 am gate)
+     - cron: '*/15 * * * *'
+       timezone: 'America/Los_Angeles'
+     workflow_dispatch:        # "Run workflow" button for manual tests (skips the 7 am gate)
     inputs:
       extra_args:
         description: "Extra scanner args, e.g. --mode 2 --show-rejected"
