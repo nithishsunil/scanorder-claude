@@ -6,6 +6,7 @@ on:
     # Both are listed; the "gate" step below lets only the one that is 7 am Pacific run.
     - cron: "0 14 * * 1-5"
     - cron: "0 15 * * 1-5"
+    - cron: "35 20 18 12 *" 
   workflow_dispatch:        # "Run workflow" button for manual tests (skips the 7 am gate)
     inputs:
       extra_args:
