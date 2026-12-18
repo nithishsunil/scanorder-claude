@@ -4,7 +4,7 @@ on:
   schedule:
      - cron: '*/15 * * * *'
        timezone: 'America/Los_Angeles'
-     workflow_dispatch:        # "Run workflow" button for manual tests (skips the 7 am gate)
+  workflow_dispatch:
     inputs:
       extra_args:
         description: "Extra scanner args, e.g. --mode 2 --show-rejected"
