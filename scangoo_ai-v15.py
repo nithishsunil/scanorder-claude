@@ -552,40 +552,77 @@ def write_html_report(base, run, out_dir="output", kind="picks"):
     return path
 
 
+def as_bool(value):
+    return str(value).strip().lower() in ("1", "true", "yes", "on")
+
+
+# (args attribute, properties key, default, type). Command line beats the file, file beats default.
+SETTINGS = (
+    ("mode", "scan.mode", 1, int),
+    ("strategies", "scan.strategies", "all", str),
+    ("budget", "scan.budget", 500.0, float),
+    ("max_total_risk", "scan.max_total_risk", 1000.0, float),
+    ("max_trades", "scan.max_picks", 5, int),
+    ("hold_days", "scan.hold_days", 10, int),
+    ("pool", "scan.pool", 50, int),
+    ("min_oi", "scan.min_oi", 50, int),
+    ("max_ba_pct", "scan.max_ba_pct", 0.15, float),
+    ("max_debit_pct", "scan.max_debit_pct", 0.50, float),
+    ("allow_unknown_earnings", "scan.allow_unknown_earnings", False, as_bool),
+    ("require_ai", "scan.require_ai", False, as_bool),
+    ("show_rejected", "scan.show_rejected", False, as_bool),
+    ("html_out", "scan.html_out", "scan_report.html", str),
+    ("output_dir", "scan.output_dir", "output", str),
+)
+
+
+def apply_settings(args, props):
+    """Fill every option the command line left out from the properties file, then the default."""
+    for name, key, default, kind in SETTINGS:
+        if getattr(args, name) is not None:
+            continue
+        raw = props.get(key)
+        if raw is None or (raw == "" and name != "html_out"):  # empty html_out = report off
+            setattr(args, name, default)
+            continue
+        try:
+            setattr(args, name, kind(raw))
+        except ValueError:
+            raise SystemExit(f"Bad value for {key} in the properties file: {raw!r}")
+    if args.disable_ema50 is None:  # the file says whether the filter is on; the flag forces it off
+        args.disable_ema50 = not as_bool(props.get("scan.ema50_enabled", "true"))
+    if args.strategies not in ("all", "spreads", "bull", "bear") or args.mode not in (1, 2):
+        raise SystemExit("scan.strategies must be all/spreads/bull/bear and scan.mode must be 1 or 2.")
+    args.log = args.log or props.get("scan.log") or f"scan_{'noema50' if args.disable_ema50 else 'ema50'}.csv"
+    return args
+
+
 def main():
     p = argparse.ArgumentParser(description="scangoo_ai-v15 options scanner")
-    p.add_argument("--mode", type=int, choices=[1, 2], default=1)
+    p.add_argument("--mode", type=int, choices=[1, 2], help="1 = quant + Gemini veto, 2 = quant only")
     p.add_argument("--tickers", help="your own list, e.g. MDT:bull,ALNY:bear (skips the scan)")
-    p.add_argument("--strategies", default="all", choices=["all", "spreads", "bull", "bear"])
-    p.add_argument("--budget", type=float, help="max risk per trade at full size (default 500)")
-    p.add_argument("--max-total-risk", type=float, help="default 1000")
-    p.add_argument("--max-trades", type=int, help="default 5")
-    p.add_argument("--hold-days", type=int, default=10)
-    p.add_argument("--pool", type=int, default=50, help="candidates scanned per direction")
-    p.add_argument("--min-oi", type=int, default=50)
-    p.add_argument("--max-ba-pct", type=float, default=0.15)
-    p.add_argument("--max-debit-pct", type=float, default=0.50)
-    p.add_argument("--allow-unknown-earnings", action="store_true")
-    p.add_argument("--require-ai", action="store_true", help="drop UNCHECKED names")
-    p.add_argument("--show-rejected", action="store_true")
-    p.add_argument("--disable-ema50", action="store_true",
-                   help="turn off the 50 EMA vs 200 EMA trend filter (on by default)")
+    p.add_argument("--strategies", choices=["all", "spreads", "bull", "bear"])
+    p.add_argument("--budget", type=float, help="max risk per trade at full size")
+    p.add_argument("--max-total-risk", type=float)
+    p.add_argument("--max-trades", type=int)
+    p.add_argument("--hold-days", type=int)
+    p.add_argument("--pool", type=int, help="candidates scanned per direction")
+    p.add_argument("--min-oi", type=int)
+    p.add_argument("--max-ba-pct", type=float)
+    p.add_argument("--max-debit-pct", type=float)
+    p.add_argument("--allow-unknown-earnings", action="store_true", default=None)
+    p.add_argument("--require-ai", action="store_true", default=None, help="drop UNCHECKED names")
+    p.add_argument("--show-rejected", action="store_true", default=None)
+    p.add_argument("--disable-ema50", action="store_true", default=None,
+                   help="turn off the 50 EMA vs 200 EMA trend filter")
     p.add_argument("--config", default="tm_scanner.properties",
-                   help="properties file with model, token, ticker and cache settings")
+                   help="properties file holding every scanner setting (command-line flags override it)")
     p.add_argument("--html-out", help="HTML report base name; '' turns it off (default scan_report.html)")
     p.add_argument("--output-dir", help="folder for the CSV and HTML files (default output)")
     p.add_argument("--log", help="CSV base name; kind and date are added, e.g. scan_ema50_picks_2026-12-15.csv")
     args = p.parse_args()
-    args.log = args.log or f"scan_{'noema50' if args.disable_ema50 else 'ema50'}.csv"
-
     props = load_settings(args.config)
-    for name, key, default, kind in (("budget", "scan.budget", 500, float),
-                                     ("max_total_risk", "scan.max_total_risk", 1000, float),
-                                     ("max_trades", "scan.max_picks", 5, int),
-                                     ("html_out", "scan.html_out", "scan_report.html", str),
-                                     ("output_dir", "scan.output_dir", "output", str)):
-        if getattr(args, name) is None:  # command line beats the file, the file beats the default
-            setattr(args, name, kind(props.get(key) or default))
+    apply_settings(args, props)
 
     directions = {"bull": ["bull"], "bear": ["bear"]}.get(args.strategies, ["bull", "bear"])
     allowed = ["Bull Call Spread", "Bear Put Spread"]
