@@ -4,9 +4,7 @@ on:
   schedule:
     # GitHub cron is UTC only. 7:00 am Pacific = 14:00 UTC (PDT) or 15:00 UTC (PST).
     # Both are listed; the "gate" step below lets only the one that is 7 am Pacific run.
-    - cron: "0 14 * * 1-5"
-    - cron: "0 15 * * 1-5"
-    - cron: "28 20 18 12 *"      # TEST ONLY - delete this line (and the TEST_CRON check in the gate) after testing
+    - cron: '*/15 * * * *'
   workflow_dispatch:        # "Run workflow" button for manual tests (skips the 7 am gate)
     inputs:
       extra_args:
