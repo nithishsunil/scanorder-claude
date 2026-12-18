@@ -1,0 +1,4 @@
+run,ticker,bias,reason,score,news,ai_conviction,ai_reason,strategy,expiry,qty,entry,exit,max_loss,max_profit,price,iv_rv,sector,stop,target
+2026-12-18T00:56:53-05:00,NYSE:V,bull,NO_LIVE_QUOTE,78.8,KEEP,8,The headlines show strong AI payment expansion and cross-border volume momentum supporting the bull thesis without any negative catalysts.,,,,,,,,423.6400146484375,,Finance,411.08,448.77
+2026-12-18T00:56:53-05:00,NASDAQ:RKLB,bear,NO_LIVE_QUOTE,61.5,KEEP,5,The acquisition of Iridium and consecutive revenue growth support the company despite the bear thesis.,,,,,,,,53.790000915527344,,Electronic Technology,60.39,40.58
+2026-12-18T00:56:53-05:00,NASDAQ:DASH,bear,NO_LIVE_QUOTE,32.7,KEEP,7,Congressional inquiries into acquisitions and delivery worker payment issues support the bear case without triggering a veto event.,,,,,,,,166.05999755859375,,Transportation,177.67,142.84

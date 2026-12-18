@@ -1,0 +1,20 @@
+# --- secrets: never commit ---
+auth.properties
+**/auth.properties
+.env
+*.env
+auto_order.properties        # holds your account id and local paths; commit the .example copy instead
+
+# --- generated output and caches ---
+output/
+**/output/
+universe_cache.json
+news_cache.json
+scan_log.txt
+orders_placed.json
+orders_log.*
+
+# --- python ---
+__pycache__/
+*.pyc
+.venv/
