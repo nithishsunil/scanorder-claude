@@ -3,7 +3,6 @@ name: Daily scangoo scan
 on:
   schedule:
     - cron: '*/15 * * * *'
-      timezone: 'America/Los_Angeles'
   workflow_dispatch:
     inputs:
       extra_args:
