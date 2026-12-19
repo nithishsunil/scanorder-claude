@@ -2,16 +2,21 @@ name: Daily scangoo scan
 
 on:
   schedule:
-    - cron: '*/15 * * * *'
+    # GitHub cron is UTC only. 7:00 am Pacific = 14:00 UTC (PDT) or 15:00 UTC (PST).
+    # Both are listed; the gate step lets only the one that is 7 am Pacific run.
+    - cron: "0 14 * * 1-5"
+    - cron: "0 15 * * 1-5"
+    # TEST ONLY: every 15 min from 01:00-02:45 UTC on Dec 19 (5:00-6:45 pm PT Dec 18). Expires itself.
+    - cron: "*/15 1-2 19 12 *"
   workflow_dispatch:
     inputs:
       extra_args:
-        description: "Extra scanner args, e.g. --mode 2 --show-rejected"
+        description: "Optional flag overrides, e.g. --mode 2 --show-rejected (blank = use tm_scanner.properties)"
         required: false
         default: ""
 
 permissions:
-  contents: write           # needed to commit output/ and news_cache.json back
+  contents: write
 
 concurrency:
   group: daily-scan
@@ -22,28 +27,48 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
+      - name: Gate to 7 am Pacific
+        id: gate
+        env:
+          TEST_CRON: "*/15 1-2 19 12 *"
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          hour=$(TZ=America/Los_Angeles date +%H)
+          if [ "$EVENT" = "schedule" ] && [ "$SCHEDULE" != "$TEST_CRON" ] && [ "$hour" != "07" ]; then
+            echo "Pacific hour is $hour, not 07 - skipping this duplicate DST trigger."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/checkout@v4
+        if: steps.gate.outputs.run == 'true'
 
       - uses: actions/setup-python@v5
+        if: steps.gate.outputs.run == 'true'
         with:
           python-version: "3.12"
           cache: pip
 
       - name: Install dependencies
+        if: steps.gate.outputs.run == 'true'
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install google-genai   # no-op if already in requirements.txt
+          pip install google-genai
 
       - name: Run scanner
+        if: steps.gate.outputs.run == 'true'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           TZ: America/Los_Angeles
+          EXTRA_ARGS: ${{ github.event.inputs.extra_args }}
         run: |
-          python scangoo_ai-v15.py --mode 1 ${{ github.event.inputs.extra_args }}
+          python scangoo_ai-v15.py $EXTRA_ARGS
 
       - name: Upload output as artifact
-        if: always()
+        if: steps.gate.outputs.run == 'true' && always()
         uses: actions/upload-artifact@v4
         with:
           name: scan-output-${{ github.run_id }}
@@ -54,6 +79,7 @@ jobs:
           retention-days: 30
 
       - name: Commit results back to repo
+        if: steps.gate.outputs.run == 'true'
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
