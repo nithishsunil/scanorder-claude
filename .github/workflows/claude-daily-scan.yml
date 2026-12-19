@@ -1,5 +1,6 @@
 name: Daily scangoo scan
 
+# scan -> (commit results) and (place orders) run in parallel as soon as the scan succeeds.
 on:
   schedule:
     # Backup trigger only. GitHub's cron is best-effort (delayed or dropped runs), so the primary
@@ -12,6 +13,7 @@ on:
 permissions:
   contents: write
 
+# One run at a time, so order state from an earlier run is always saved before the next one starts.
 concurrency:
   group: daily-scan
   cancel-in-progress: false
@@ -20,6 +22,8 @@ jobs:
   scan:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      ran: ${{ steps.gate.outputs.run }}
     steps:
       - name: Gate to 7 am Pacific
         id: gate
@@ -58,23 +62,38 @@ jobs:
         run: |
           python -u scangoo_ai-v15.py   # every setting comes from tm_scanner.properties
 
-      - name: Upload output as artifact
+      - name: Upload scan output
         if: steps.gate.outputs.run == 'true' && always()
         uses: actions/upload-artifact@v4
         with:
-          name: scan-output-${{ github.run_id }}
+          name: scan-output
+          # scan files only - never the order state files, so a stale copy can't overwrite them
           path: |
-            output/
+            output/scan_*
             news_cache.json
+            universe_cache.json
           if-no-files-found: warn
           retention-days: 30
 
-      - name: Commit results back to repo
-        if: steps.gate.outputs.run == 'true'
+  commit:
+    needs: scan
+    if: needs.scan.outputs.ran == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: scan-output
+
+      - name: Commit scan results back to repo
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add output news_cache.json universe_cache.json 2>/dev/null || true
+          git add -- 'output/scan_*' 2>/dev/null || true
+          git add -- news_cache.json 2>/dev/null || true
+          git add -- universe_cache.json 2>/dev/null || true
           if git diff --cached --quiet; then
             echo "No changes to commit."
             exit 0
@@ -92,5 +111,88 @@ jobs:
             sleep $((attempt * 20))
           done
           if [ "$pushed" != "1" ]; then
-            echo "::warning::Results were NOT pushed to the repo (GitHub network failure). They are in this run's artifact."
+            echo "::warning::Scan results were NOT pushed to the repo (GitHub network failure). They are in the scan-output artifact."
           fi
+
+  orders:
+    needs: scan
+    if: needs.scan.outputs.ran == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: tradestation   # holds TS_CLIENT_ID, TS_CLIENT_SECRET, TS_REFRESH_TOKEN, TS_ACCOUNT_ID
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: scan-output
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Check TradeStation secrets
+        env:
+          TS_CLIENT_ID: ${{ secrets.TS_CLIENT_ID }}
+          TS_CLIENT_SECRET: ${{ secrets.TS_CLIENT_SECRET }}
+          TS_REFRESH_TOKEN: ${{ secrets.TS_REFRESH_TOKEN }}
+          TS_ACCOUNT_ID: ${{ secrets.TS_ACCOUNT_ID }}
+        run: |
+          missing=0
+          for v in TS_CLIENT_ID TS_CLIENT_SECRET TS_REFRESH_TOKEN TS_ACCOUNT_ID; do
+            if [ -z "${!v}" ]; then echo "::error::Missing GitHub secret $v"; missing=1; fi
+          done
+          exit $missing
+
+      - name: Place orders
+        env:
+          TS_CLIENT_ID: ${{ secrets.TS_CLIENT_ID }}
+          TS_CLIENT_SECRET: ${{ secrets.TS_CLIENT_SECRET }}
+          TS_REFRESH_TOKEN: ${{ secrets.TS_REFRESH_TOKEN }}
+          TS_ACCOUNT_ID: ${{ secrets.TS_ACCOUNT_ID }}
+        run: |
+          python -u auto_orders.py   # every setting comes from auto_order.properties
+
+      - name: Save order state to repo
+        if: always()
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- output/orders_placed.json 2>/dev/null || true
+          git add -- output/orders_log.csv 2>/dev/null || true
+          if git diff --cached --quiet; then
+            echo "No order activity to save."
+            exit 0
+          fi
+          git commit -m "Orders $(TZ=America/New_York date +%F)"
+          # drop the downloaded scan files (the commit job saves those) so the pull below is clean
+          git reset --hard -q HEAD
+          git clean -fdq
+          saved=0
+          for attempt in 1 2 3 4; do
+            if timeout 90 git pull --rebase origin "${GITHUB_REF_NAME}" && timeout 90 git push origin "HEAD:${GITHUB_REF_NAME}"; then
+              saved=1
+              break
+            fi
+            echo "Attempt $attempt failed; retrying in $((attempt * 20))s"
+            git rebase --abort 2>/dev/null || true
+            sleep $((attempt * 20))
+          done
+          if [ "$saved" != "1" ]; then
+            echo "::error::ORDER STATE NOT SAVED to the repo. Download the orders-state artifact and commit output/orders_placed.json by hand."
+            exit 1
+          fi
+
+      - name: Keep a copy of the order state
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: orders-state
+          path: |
+            output/orders_placed.json
+            output/orders_log.csv
+          if-no-files-found: ignore
+          retention-days: 30
