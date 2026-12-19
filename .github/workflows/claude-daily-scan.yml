@@ -1,21 +1,13 @@
 name: Daily scangoo scan
 
 on:
-  #workflow_dispatch:
   schedule:
-    # GitHub cron is UTC only. 7:03 am Pacific = 14:03 UTC (PDT) or 15:03 UTC (PST). Minute 3, not 0: the top of the hour is when GitHub delays or drops scheduled runs.
-    # Both are listed; the gate step lets only the one that lands in the 7 am Pacific hour run.
-    #- cron: "3 14 * * 1-5"
-    #- cron: "3 15 * * 1-5"
-    # TEST ONLY: minutes 7/22/37/52 from 02:00-03:59 UTC on Dec 19 (6:07-7:52 pm PT Dec 18). Expires itself.
-    #- cron: "7,22,37,52 2-3 19 12 *"
-    - cron: '*/15 * * * *'
-  workflow_dispatch:
-    inputs:
-      extra_args:
-        description: "Optional flag overrides, e.g. --mode 2 --show-rejected (blank = use tm_scanner.properties)"
-        required: false
-        default: ""
+    # Backup trigger only. GitHub's cron is best-effort (delayed or dropped runs), so the primary
+    # trigger is an external scheduler calling workflow_dispatch at 7:00 am Pacific.
+    # 7:03 am Pacific = 14:03 UTC (PDT) or 15:03 UTC (PST); the gate lets only the 7 am hour through.
+    - cron: "3 14 * * 1-5"
+    - cron: "3 15 * * 1-5"
+  workflow_dispatch:   # manual "Run workflow" button / API trigger; takes no inputs
 
 permissions:
   contents: write
@@ -32,12 +24,10 @@ jobs:
       - name: Gate to 7 am Pacific
         id: gate
         env:
-          TEST_CRON: "7,22,37,52 2-3 19 12 *"
           EVENT: ${{ github.event_name }}
-          SCHEDULE: ${{ github.event.schedule }}
         run: |
           hour=$(TZ=America/Los_Angeles date +%H)
-          if [ "$EVENT" = "schedule" ] && [ "$SCHEDULE" != "$TEST_CRON" ] && [ "$hour" != "07" ]; then
+          if [ "$EVENT" = "schedule" ] && [ "$hour" != "07" ]; then
             echo "Pacific hour is $hour, not 07 - skipping this duplicate DST trigger."
             echo "run=false" >> "$GITHUB_OUTPUT"
           else
@@ -65,9 +55,8 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           TZ: America/Los_Angeles
-          EXTRA_ARGS: ${{ github.event.inputs.extra_args }}
         run: |
-          python scangoo_ai-v15.py $EXTRA_ARGS
+          python -u scangoo_ai-v15.py   # every setting comes from tm_scanner.properties
 
       - name: Upload output as artifact
         if: steps.gate.outputs.run == 'true' && always()
@@ -88,8 +77,20 @@ jobs:
           git add output news_cache.json universe_cache.json 2>/dev/null || true
           if git diff --cached --quiet; then
             echo "No changes to commit."
-          else
-            git commit -m "Daily scan $(TZ=America/Los_Angeles date +%F)"
-            git pull --rebase origin "${GITHUB_REF_NAME}"
-            git push
+            exit 0
+          fi
+          git commit -m "Daily scan $(TZ=America/Los_Angeles date +%F)"
+          # GitHub's network can hang; give each git call a hard limit and retry with backoff.
+          pushed=0
+          for attempt in 1 2 3 4; do
+            if timeout 90 git pull --rebase origin "${GITHUB_REF_NAME}" && timeout 90 git push origin "HEAD:${GITHUB_REF_NAME}"; then
+              pushed=1
+              break
+            fi
+            echo "Attempt $attempt failed; retrying in $((attempt * 20))s"
+            git rebase --abort 2>/dev/null || true
+            sleep $((attempt * 20))
+          done
+          if [ "$pushed" != "1" ]; then
+            echo "::warning::Results were NOT pushed to the repo (GitHub network failure). They are in this run's artifact."
           fi
