@@ -1,13 +1,15 @@
 name: Daily scangoo scan
 
 on:
+  #workflow_dispatch:
   schedule:
     # GitHub cron is UTC only. 7:03 am Pacific = 14:03 UTC (PDT) or 15:03 UTC (PST). Minute 3, not 0: the top of the hour is when GitHub delays or drops scheduled runs.
     # Both are listed; the gate step lets only the one that lands in the 7 am Pacific hour run.
-    - cron: "3 14 * * 1-5"
-    - cron: "3 15 * * 1-5"
+    #- cron: "3 14 * * 1-5"
+    #- cron: "3 15 * * 1-5"
     # TEST ONLY: minutes 7/22/37/52 from 02:00-03:59 UTC on Dec 19 (6:07-7:52 pm PT Dec 18). Expires itself.
-    - cron: "7,22,37,52 2-3 19 12 *"
+    #- cron: "7,22,37,52 2-3 19 12 *"
+    - cron: '*/15 * * * *'
   workflow_dispatch:
     inputs:
       extra_args:
