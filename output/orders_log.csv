@@ -1,0 +1,4 @@
+2026-12-21T15:00:52,sim,Bull Call Spread VLO 270219C360 / VLO 270219C370 x1 debit 4.25 | NO exits attached (scanner target 7.70 / stop 2.12 - manage separately),200,"{""Orders"":[{""Message"":""Sent order: 1 VLO - Vertical @ 4.25 Limit\r\nBuy to Open 1 VLO Feb 19, 27 360 Call\r\nSell to Open 1 VLO Feb 19, 27 370 Call"",""OrderID"":""984550977""}]}
+"
+2026-12-21T15:00:52,sim,Bear Put Spread SNDK 270219P87.5 / SNDK 270219P77.5 x1 debit 4.60 | NO exits attached (scanner target 7.84 / stop 2.30 - manage separately),200,"{""Orders"":[{""Message"":""Sent order: 1 SNDK - Vertical @ 4.60 Limit\r\nBuy to Open 1 SNDK Feb 19, 27 87.5 Put\r\nSell to Open 1 SNDK Feb 19, 27 77.5 Put"",""OrderID"":""984550987""}]}
+"
