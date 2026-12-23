@@ -2,3 +2,5 @@
 "
 2026-12-21T15:00:52,sim,Bear Put Spread SNDK 270219P87.5 / SNDK 270219P77.5 x1 debit 4.60 | NO exits attached (scanner target 7.84 / stop 2.30 - manage separately),200,"{""Orders"":[{""Message"":""Sent order: 1 SNDK - Vertical @ 4.60 Limit\r\nBuy to Open 1 SNDK Feb 19, 27 87.5 Put\r\nSell to Open 1 SNDK Feb 19, 27 77.5 Put"",""OrderID"":""984550987""}]}
 "
+2026-12-23T18:45:09,sim,Bull Call Spread AAPL 270219C345 / AAPL 270219C355 x1 debit 4.70 | NO exits attached (scanner target 7.88 / stop 2.35 - manage separately),200,"{""Orders"":[{""Message"":""Sent order: 1 AAPL - Vertical @ 4.70 Limit\r\nBuy to Open 1 AAPL Feb 19, 27 345 Call\r\nSell to Open 1 AAPL Feb 19, 27 355 Call"",""OrderID"":""985004914""}]}
+"
